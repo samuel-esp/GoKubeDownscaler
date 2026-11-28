@@ -19,6 +19,7 @@ includedResources:
 #  - daemonsets
 #  - rollouts
 #  - applications
+#  - applications:gitops # alternative to applications, they cannot be combined
 #  - horizontalpodautoscalers
 #  - jobs
 #  - cronjobs

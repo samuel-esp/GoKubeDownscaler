@@ -15,6 +15,8 @@ import (
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const helmReleaseKind = "HelmRelease"
+
 // gethelmReleases is the getResourceFunc for helmReleases.
 func getHelmReleases(namespace string, clientsets *Clientsets, ctx context.Context) ([]Workload, error) {
 	var releases helmv2.HelmReleaseList

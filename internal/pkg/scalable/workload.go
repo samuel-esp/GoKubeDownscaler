@@ -2,8 +2,10 @@ package scalable
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	argocd "github.com/argoproj/argo-cd/v3/pkg/client/clientset/versioned"
 	argo "github.com/argoproj/argo-rollouts/pkg/client/clientset/versioned"
@@ -24,9 +26,39 @@ import (
 // getResourceFunc is a function that gets a specific resource as a Workload.
 type getResourceFunc func(namespace string, clientsets *Clientsets, ctx context.Context) ([]Workload, error)
 
+var errApplicationsGitopsConflict = errors.New(
+	"\"applications\" and \"applications:gitops\" cannot be used together, as they scale Applications in different ways",
+)
+
+// ValidateResources returns an error if resources that must not scale the same Applications are requested together.
+func ValidateResources(resources []string) error {
+	if slices.Contains(resources, "applications") && slices.Contains(resources, "applications:gitops") {
+		return errApplicationsGitopsConflict
+	}
+
+	return nil
+}
+
 // GetWorkloads gets all workloads of the given resource in the cluster.
 func GetWorkloads(resource, namespace string, clientsets *Clientsets, ctx context.Context) ([]Workload, error) {
-	resourceFuncMap := map[string]getResourceFunc{
+	resourceFunc, exists := resourceFuncMap()[resource]
+	if !exists {
+		return nil, newInvalidResourceError(resource)
+	}
+
+	workloads, err := resourceFunc(namespace, clientsets, ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workloads of type %q: %w", resource, err)
+	}
+
+	return workloads, nil
+}
+
+// resourceFuncMap maps every includable resource name to the function listing its workloads.
+//
+// nolint: goconst // this is a static mapping of resources to their scaling targets
+func resourceFuncMap() map[string]getResourceFunc {
+	return map[string]getResourceFunc{
 		"deployments":              getDeployments,
 		"statefulsets":             getStatefulSets,
 		"cronjobs":                 getCronJobs,
@@ -61,25 +93,16 @@ func GetWorkloads(resource, namespace string, clientsets *Clientsets, ctx contex
 		"clonesets":                getCloneSets,
 		"helmreleases":             getHelmReleases,
 		"applications":             getApplications,
+		"applications:gitops":      getApplicationsGitops,
 	}
-
-	resourceFunc, exists := resourceFuncMap[resource]
-	if !exists {
-		return nil, newInvalidResourceError(resource)
-	}
-
-	workloads, err := resourceFunc(namespace, clientsets, ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workloads of type %q: %w", resource, err)
-	}
-
-	return workloads, nil
 }
 
 // parseWorkloadFunc is a function that parses a specific admission review as a Workload.
 type parseWorkloadFunc func(rawObject []byte) (Workload, error)
 
 // ParseWorkloadFromRawObject parse the admission review and returns the workloads.
+//
+// nolint: goconst // this is a static mapping of resources to their scaling targets
 //
 //nolint:ireturn // this function should return an interface type
 func ParseWorkloadFromRawObject(resource string, rawObject []byte) (Workload, error) {

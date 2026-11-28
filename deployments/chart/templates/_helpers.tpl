@@ -279,7 +279,7 @@ Create defined permissions for roles
     - update
     - patch
 {{- end }}
-{{- if eq $resource "applications" }}
+{{- if or (eq $resource "applications") (eq $resource "applications:gitops") }}
 - apiGroups:
     - argoproj.io
   resources:
@@ -651,7 +651,7 @@ Create webhook resources
   resources:
     - rollouts
 {{ end -}}
-{{ if eq $resource "applications" -}}
+{{ if or (eq $resource "applications") (eq $resource "applications:gitops") -}}
 - apiGroups:
     - argoproj.io
   apiVersions:
@@ -1025,7 +1025,7 @@ resources include in annotationsCompliance
   resources:
     - rollouts
 {{ end -}}
-{{ if eq $resource "applications" -}}
+{{ if or (eq $resource "applications") (eq $resource "applications:gitops") -}}
 - apiGroups:
     - argoproj.io
   apiVersions:

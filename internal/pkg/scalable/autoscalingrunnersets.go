@@ -14,6 +14,8 @@ import (
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const autoscalingRunnerSetKind = "AutoscalingRunnerSet"
+
 // getAutoscalingRunnerSets is the getResourceFunc for AutoscalingRunnerSets.
 func getAutoscalingRunnerSets(namespace string, clientsets *Clientsets, ctx context.Context) ([]Workload, error) {
 	var runnerSets actionsv1alpha1.AutoscalingRunnerSetList
