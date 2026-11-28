@@ -41,7 +41,7 @@ func parseApplicationFromBytes(rawObject []byte) (Workload, error) {
 		return nil, fmt.Errorf("failed to decode Application: %w", err)
 	}
 
-	return newApplicationWorkload(&app, gitopsScalingEnabled(), gitopsScalingTargets()), nil
+	return newApplicationWorkload(&app, applicationsGitopsEnabled(), gitopsScalingTargets()), nil
 }
 
 // newApplicationWorkload wraps the application for scaling, adding the gitops wrapper when gitops mode is enabled.

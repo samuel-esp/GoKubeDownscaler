@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	argocd "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/caas-team/gokubedownscaler/internal/pkg/values"
@@ -15,6 +16,10 @@ import (
 // annotationRespectIgnoreDifferencesAdded marks that the downscaler, and not the user, added the
 // RespectIgnoreDifferences sync option, so that it is only removed again in that case.
 const annotationRespectIgnoreDifferencesAdded = "downscaler/respect-ignore-differences-added"
+
+// annotationGitopsManagerAdded lists the entries ("group/kind") to which the downscaler, and not the user,
+// added the manager, so that only those are removed again.
+const annotationGitopsManagerAdded = "downscaler/gitops-manager-added"
 
 const syncOptionRespectIgnoreDifferences = "RespectIgnoreDifferences=true"
 
@@ -89,6 +94,8 @@ func (a *applicationGitops) setSuspend(suspend bool) {
 		addRespectIgnoreDifferences(a.Application)
 	}
 
+	added := splitAnnotationList(a.Annotations[annotationGitopsManagerAdded])
+
 	for _, target := range a.targets {
 		index := slices.IndexFunc(a.Spec.IgnoreDifferences, func(entry argocd.ResourceIgnoreDifferences) bool {
 			return entry.Group == target.Group && entry.Kind == target.Kind
@@ -100,6 +107,7 @@ func (a *applicationGitops) setSuspend(suspend bool) {
 				Kind:                  target.Kind,
 				ManagedFieldsManagers: []string{goKubeDownscalerFieldManager},
 			})
+			added = append(added, ignoreRuleKey(target))
 
 			continue
 		}
@@ -109,8 +117,25 @@ func (a *applicationGitops) setSuspend(suspend bool) {
 				a.Spec.IgnoreDifferences[index].ManagedFieldsManagers,
 				goKubeDownscalerFieldManager,
 			)
+			added = append(added, ignoreRuleKey(target))
 		}
 	}
+
+	if len(added) > 0 {
+		if a.Annotations == nil {
+			a.Annotations = map[string]string{}
+		}
+
+		a.Annotations[annotationGitopsManagerAdded] = strings.Join(added, ",")
+	}
+}
+
+func splitAnnotationList(value string) []string {
+	if value == "" {
+		return nil
+	}
+
+	return strings.Split(value, ",")
 }
 
 // Copy creates a deep copy of the Application that keeps the applications:gitops wrapper.
@@ -204,14 +229,20 @@ func restoreGitopsSettings(app *argocd.Application) {
 	removeRespectIgnoreDifferences(app)
 }
 
-// removeGitopsManager removes gokubedownscaler from ignoreDifferences and drops entries left without any rule.
+// removeGitopsManager removes the gokubedownscaler manager the downscaler added from ignoreDifferences and drops
+// entries left without any rule. A manager the user added themselves is kept.
 func removeGitopsManager(app *argocd.Application) {
+	added := splitAnnotationList(app.Annotations[annotationGitopsManagerAdded])
+	delete(app.Annotations, annotationGitopsManagerAdded)
+
 	remaining := make(argocd.IgnoreDifferences, 0, len(app.Spec.IgnoreDifferences))
 	for i := range app.Spec.IgnoreDifferences {
 		entry := app.Spec.IgnoreDifferences[i]
-		entry.ManagedFieldsManagers = slices.DeleteFunc(entry.ManagedFieldsManagers, func(manager string) bool {
-			return manager == goKubeDownscalerFieldManager
-		})
+		if slices.Contains(added, entry.Group+"/"+entry.Kind) {
+			entry.ManagedFieldsManagers = slices.DeleteFunc(entry.ManagedFieldsManagers, func(manager string) bool {
+				return manager == goKubeDownscalerFieldManager
+			})
+		}
 
 		if len(entry.ManagedFieldsManagers) == 0 {
 			entry.ManagedFieldsManagers = nil

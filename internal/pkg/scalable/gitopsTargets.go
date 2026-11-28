@@ -66,8 +66,9 @@ func gitopsTargetsByResource() map[string]ScalingTarget {
 
 // gitopsConfig is an immutable snapshot of the gitops scaling configuration.
 type gitopsConfig struct {
-	targets []ScalingTarget
-	enabled bool
+	targets             []ScalingTarget
+	applicationsEnabled bool
+	helmReleasesEnabled bool
 }
 
 // gitopsTargetRegistry holds the current configuration, it is replaced atomically on every init.
@@ -106,8 +107,9 @@ func scalingTargetsFromResources(includeResources []string) []ScalingTarget {
 // Calling it again replaces the previous configuration.
 func InitGitopsScalingTargets(includeResources []string) {
 	storeGitopsConfig(&gitopsConfig{
-		targets: scalingTargetsFromResources(includeResources),
-		enabled: slices.Contains(includeResources, "applications:gitops"),
+		targets:             scalingTargetsFromResources(includeResources),
+		applicationsEnabled: slices.Contains(includeResources, "applications:gitops"),
+		helmReleasesEnabled: slices.Contains(includeResources, "helmreleases:gitops"),
 	})
 }
 
@@ -124,9 +126,29 @@ func gitopsScalingTargets() []ScalingTarget {
 	return nil
 }
 
-// gitopsScalingEnabled reports whether the applications:gitops resource was included on init.
-func gitopsScalingEnabled() bool {
+// applicationsGitopsEnabled reports whether the applications:gitops resource was included on init.
+func applicationsGitopsEnabled() bool {
 	config := gitopsTargetRegistry.Load()
 
-	return config != nil && config.enabled
+	return config != nil && config.applicationsEnabled
+}
+
+// helmReleasesGitopsEnabled reports whether the helmreleases:gitops resource was included on init.
+func helmReleasesGitopsEnabled() bool {
+	config := gitopsTargetRegistry.Load()
+
+	return config != nil && config.helmReleasesEnabled
+}
+
+// allGitopsTargets returns the unique targets of every resource with a gitops target, regardless of the included resources.
+// Resuming uses it to find ignore rules left behind by an earlier configuration.
+func allGitopsTargets() []ScalingTarget {
+	targetsByResource := gitopsTargetsByResource()
+
+	resources := make([]string, 0, len(targetsByResource))
+	for resource := range targetsByResource {
+		resources = append(resources, resource)
+	}
+
+	return scalingTargetsFromResources(resources)
 }

@@ -24,6 +24,7 @@ includedResources:
 #  - jobs
 #  - cronjobs
 #  - helmreleases
+#  - helmreleases:gitops # alternative to helmreleases, they cannot be combined
 #  - scaledobjects
 #  - services
 #  - stacks

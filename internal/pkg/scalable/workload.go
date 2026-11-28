@@ -26,14 +26,23 @@ import (
 // getResourceFunc is a function that gets a specific resource as a Workload.
 type getResourceFunc func(namespace string, clientsets *Clientsets, ctx context.Context) ([]Workload, error)
 
-var errApplicationsGitopsConflict = errors.New(
-	"\"applications\" and \"applications:gitops\" cannot be used together, as they scale Applications in different ways",
+var (
+	errApplicationsGitopsConflict = errors.New(
+		"\"applications\" and \"applications:gitops\" cannot be used together, as they scale Applications in different ways",
+	)
+	errHelmReleasesGitopsConflict = errors.New(
+		"\"helmreleases\" and \"helmreleases:gitops\" cannot be used together, as they scale HelmReleases in different ways",
+	)
 )
 
-// ValidateResources returns an error if resources that must not scale the same Applications are requested together.
+// ValidateResources returns an error if resources that must not be used together are present in the list of resources.
 func ValidateResources(resources []string) error {
 	if slices.Contains(resources, "applications") && slices.Contains(resources, "applications:gitops") {
 		return errApplicationsGitopsConflict
+	}
+
+	if slices.Contains(resources, "helmreleases") && slices.Contains(resources, "helmreleases:gitops") {
+		return errHelmReleasesGitopsConflict
 	}
 
 	return nil
@@ -92,6 +101,7 @@ func resourceFuncMap() map[string]getResourceFunc {
 		"imagepulljobs":            getImagePullJobs,
 		"clonesets":                getCloneSets,
 		"helmreleases":             getHelmReleases,
+		"helmreleases:gitops":      getHelmReleasesGitops,
 		"applications":             getApplications,
 		"applications:gitops":      getApplicationsGitops,
 	}
@@ -137,9 +147,9 @@ func ParseWorkloadFromRawObject(resource string, rawObject []byte) (Workload, er
 		"broadcastjob":            parseBroadcastJobFromBytes,
 		"imagepulljob":            parseImagePullJobFromBytes,
 		"advancedstatefulsets":    parseKruiseStatefulSetFromBytes,
-		"clonesets":               parseCloneSetFromBytes,
+		"cloneset":                parseCloneSetFromBytes,
 		"application":             parseApplicationFromBytes,
-		"helmreleases":            parseHelmReleaseFromBytes,
+		"helmrelease":             parseHelmReleaseFromBytes,
 	}
 
 	parseFunc, exists := parseWorkloadFuncMap[resource]
